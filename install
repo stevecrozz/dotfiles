@@ -1,22 +1,63 @@
-#! /bin/bash
+#!/usr/bin/env bash
+# Symlink dotfiles into $HOME. Safe to re-run.
+set -euo pipefail
 
-scriptpath=$(readlink -f "$0")
-dotfilespath=$(dirname "$scriptpath")
-relpath=$(realpath --relative-to="$HOME" "$dotfilespath")
+dotfiles="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 
-echo "Home: $HOME"
-echo "Dotfiles: $dotfilespath"
-echo "Relpath: $relpath"
+# "repo path:home path" pairs
+links=(
+  ".bash_aliases:.bash_aliases"
+  ".bashrc:.bashrc"
+  ".curlrc:.curlrc"
+  ".gitconfig:.gitconfig"
+  ".lessrc:.lessrc"
+  ".toprc:.toprc"
+  "nvim:.config/nvim"
+)
 
-pushd $dotfilespath
-  dotfiles=$(find . -name ".*" -not -name ".git" -not -name "." -prune)
-popd
+link() {
+  local src="$dotfiles/$1" dest="$HOME/$2"
+  mkdir -p "$(dirname "$dest")"
 
-pushd $HOME
-  for d in $dotfiles
-  do
-    relname=$(basename $d)
-    echo ln --symbolic --force "$relpath/$relname"
-    ln --symbolic --force "$relpath/$relname"
-  done
-popd
+  if [ -L "$dest" ] && [ "$(readlink -f "$dest")" = "$(readlink -f "$src")" ]; then
+    echo "ok       ~/$2"
+    return
+  fi
+
+  # Never clobber a real file or directory: move it aside first.
+  if [ -e "$dest" ] && [ ! -L "$dest" ]; then
+    local backup="$dest.bak.$(date +%Y%m%d%H%M%S)"
+    mv "$dest" "$backup"
+    echo "backup   ~/$2 -> $backup"
+  fi
+
+  ln -sfn "$src" "$dest"
+  echo "link     ~/$2 -> $src"
+}
+
+for pair in "${links[@]}"; do
+  link "${pair%%:*}" "${pair#*:}"
+done
+
+# Remove links left behind by older versions of this repo (e.g. ~/.vimrc).
+for dest in "$HOME"/.[!.]* "$HOME"/.config/*; do
+  if [ -L "$dest" ] && [ ! -e "$dest" ] && [[ "$(readlink "$dest")" == *dotfiles* ]]; then
+    rm "$dest"
+    echo "removed  ${dest/#$HOME/\~} (stale)"
+  fi
+done
+
+# Install Neovim plugins at the versions pinned in nvim/lazy-lock.json.
+# Language servers install via Mason on first launch.
+if command -v nvim >/dev/null; then
+  echo "Installing Neovim plugins..."
+  if ! log=$(nvim --headless "+Lazy! restore" +qa 2>&1); then
+    echo "$log"
+    echo "Neovim plugin install failed" >&2
+    exit 1
+  fi
+fi
+
+for tool in rg fd; do
+  command -v "$tool" >/dev/null || echo "note: '$tool' not found (sudo apt install ripgrep fd-find)"
+done
