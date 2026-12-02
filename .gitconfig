@@ -1,7 +1,7 @@
 [user]
   name = Stephen Crosby
   email = stevecrozz@gmail.com
-  signingkey = 62397DE5
+  signingkey = CD404DC9B02B6960109D2FD58F9CCA0145AA3398
 [diff]
   renames = copies
 [web]
@@ -32,3 +32,7 @@
   }; f"
 [github]
   user = stevecrozz
+[core]
+  editor = vim
+[init]
+  defaultBranch = main
